@@ -4,7 +4,7 @@ async function request(path, options = {}) {
   const url = `${BASE_URL}${path}`;
   
   const headers = options.headers || {};
-  const token = localStorage.getItem("token");
+  const token = localStorage.getItem("token") || sessionStorage.getItem("token");
   if (token) {
     headers["Authorization"] = `Bearer ${token}`;
   }
@@ -32,6 +32,7 @@ async function request(path, options = {}) {
     // If token has expired or is invalid, dispatch logout event
     if (response.status === 401 && path !== "/auth/login") {
       localStorage.removeItem("token");
+      sessionStorage.removeItem("token");
       window.dispatchEvent(new Event("auth_expired"));
     }
     

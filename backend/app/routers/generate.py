@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 from app.db import get_db
 from app import models, schemas
 from app.dependencies import get_current_user
+from app.rate_limit import rate_limit
 
 load_dotenv()
 
@@ -85,7 +86,12 @@ def generate_flashcards_from_ai(text: str, count: int) -> dict:
                 )
     return {}
 
-@router.post("/{deck_id}/generate", response_model=List[schemas.FlashcardOut], status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{deck_id}/generate",
+    response_model=List[schemas.FlashcardOut],
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit("ai_generate_cards", max_requests=10, window_seconds=60))],
+)
 def generate_deck_flashcards(deck_id: int, request_data: schemas.GenerateCardsRequest, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
     """Generate flashcards from source text using Groq LLM and append them to the specified deck."""
     # Verify deck existence and ownership

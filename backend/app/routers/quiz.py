@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 
 from app import models, schemas
 from app.dependencies import get_current_user
+from app.rate_limit import rate_limit
 
 load_dotenv()
 
@@ -72,7 +73,11 @@ def generate_quiz_from_ai(text: str, count: int, difficulty: str) -> dict:
     return {"questions": []}
 
 
-@router.post("/generate", response_model=schemas.QuizResponse)
+@router.post(
+    "/generate",
+    response_model=schemas.QuizResponse,
+    dependencies=[Depends(rate_limit("ai_generate_quiz", max_requests=10, window_seconds=60))],
+)
 def generate_quiz(
     request_data: schemas.GenerateQuizRequest,
     current_user: models.User = Depends(get_current_user),

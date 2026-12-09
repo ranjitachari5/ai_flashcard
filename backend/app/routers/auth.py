@@ -6,10 +6,16 @@ from app.db import get_db
 from app import models, schemas
 from app.auth import hash_password, verify_password, create_access_token
 from app.dependencies import get_current_user
+from app.rate_limit import rate_limit
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
-@router.post("/signup", response_model=schemas.UserOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/signup",
+    response_model=schemas.UserOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit("auth_signup", max_requests=5, window_seconds=60))],
+)
 def signup(user_data: schemas.UserCreate, db: Session = Depends(get_db)):
     """Register a new user."""
     # Normalize email to lowercase
@@ -31,7 +37,11 @@ def signup(user_data: schemas.UserCreate, db: Session = Depends(get_db)):
     db.refresh(new_user)
     return new_user
 
-@router.post("/login", response_model=schemas.Token)
+@router.post(
+    "/login",
+    response_model=schemas.Token,
+    dependencies=[Depends(rate_limit("auth_login", max_requests=10, window_seconds=60))],
+)
 def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
     """Authenticate a user and return a JWT access token."""
     email = form_data.username.strip().lower()

@@ -10,7 +10,7 @@ export function AuthProvider({ children }) {
   // Restore session from localStorage on boot
   useEffect(() => {
     async function restoreSession() {
-      const token = localStorage.getItem("token");
+      const token = localStorage.getItem("token") || sessionStorage.getItem("token");
       if (token) {
         try {
           const profile = await api.get("/auth/me");
@@ -18,6 +18,7 @@ export function AuthProvider({ children }) {
         } catch (err) {
           console.error("Failed to restore session", err);
           localStorage.removeItem("token");
+          sessionStorage.removeItem("token");
         }
       }
       setLoading(false);
@@ -36,10 +37,16 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  const login = async (email, password) => {
+  const login = async (email, password, rememberMe = true) => {
     // Note: login route expects form url encoded inputs
     const response = await api.post("/auth/login", { username: email, password }, true);
-    localStorage.setItem("token", response.access_token);
+    if (rememberMe) {
+      localStorage.setItem("token", response.access_token);
+      sessionStorage.removeItem("token");
+    } else {
+      sessionStorage.setItem("token", response.access_token);
+      localStorage.removeItem("token");
+    }
     
     // Fetch profile details
     const profile = await api.get("/auth/me");
@@ -53,6 +60,7 @@ export function AuthProvider({ children }) {
 
   const logout = () => {
     localStorage.removeItem("token");
+    sessionStorage.removeItem("token");
     setUser(null);
   };
 

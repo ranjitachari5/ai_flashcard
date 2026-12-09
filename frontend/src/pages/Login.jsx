@@ -10,6 +10,7 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
@@ -21,7 +22,7 @@ export default function Login() {
     setLoading(true);
 
     try {
-      await login(email, password);
+      await login(email, password, rememberMe);
       navigate("/");
     } catch (err) {
       setError(err.message || "Invalid email or password");
@@ -98,6 +99,22 @@ export default function Login() {
               <Eye className="h-4 w-4" strokeWidth={1.5} />
             )}
           </button>
+        </div>
+
+        <div className="flex items-center justify-between pt-0.5">
+          <label
+            htmlFor="remember-me"
+            className="inline-flex cursor-pointer items-center gap-2 text-[12px] text-text-muted select-none hover:text-text"
+          >
+            <input
+              id="remember-me"
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(e) => setRememberMe(e.target.checked)}
+              className="h-3.5 w-3.5 cursor-pointer rounded-[4px] border border-border accent-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            />
+            <span>Remember me</span>
+          </label>
         </div>
 
         <Button type="submit" loading={loading} className="mt-1 h-10 w-full">
