@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { Layers } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { Card } from "../components/ui/Card";
+import { Input, FieldLabel } from "../components/ui/Input";
+import { Button } from "../components/ui/Button";
+import ThemeToggle from "../components/ThemeToggle";
 
 export default function Signup() {
   const [email, setEmail] = useState("");
@@ -17,7 +22,6 @@ export default function Signup() {
     setError("");
     setSuccess("");
 
-    // Client-side validations
     if (password.length < 6) {
       setError("Password must be at least 6 characters long");
       return;
@@ -32,10 +36,10 @@ export default function Signup() {
 
     try {
       await signup(email, password);
-      setSuccess("Account created successfully! Redirecting to login...");
+      setSuccess("Account created. Redirecting to sign in...");
       setTimeout(() => {
         navigate("/login");
-      }, 2000);
+      }, 1500);
     } catch (err) {
       setError(err.message || "Failed to create account. Email may be taken.");
     } finally {
@@ -44,95 +48,94 @@ export default function Signup() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 transition-colors duration-300 dark:bg-zinc-950">
-      {/* Background ambient glow */}
-      <div className="absolute top-1/4 left-1/4 -z-10 h-72 w-72 rounded-full bg-violet-500/10 blur-3xl"></div>
-      <div className="absolute bottom-1/4 right-1/4 -z-10 h-72 w-72 rounded-full bg-fuchsia-500/10 blur-3xl"></div>
-
-      <div className="w-full max-w-md rounded-2xl border border-zinc-200/80 bg-white/80 p-8 shadow-xl backdrop-blur-md transition-all duration-300 dark:border-zinc-800/80 dark:bg-zinc-900/80">
-        <div className="text-center">
-          <h2 className="bg-gradient-to-r from-violet-600 to-fuchsia-600 bg-clip-text text-3xl font-extrabold tracking-tight text-transparent dark:from-violet-400 dark:to-fuchsia-400">
-            Create Account
-          </h2>
-          <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-            Join now to generate AI flashcards and organize your studies.
-          </p>
+    <div className="flex min-h-screen flex-col bg-bg text-text">
+      <div className="flex h-12 items-center justify-between border-b border-border bg-surface px-4 sm:px-6">
+        <div className="flex items-center gap-2">
+          <Layers className="h-4 w-4 text-accent" strokeWidth={1.5} />
+          <span className="text-[13px] font-semibold tracking-tight">AI Flashcards</span>
         </div>
-
-        {error && (
-          <div className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-600 dark:bg-red-950/30 dark:text-red-400">
-            {error}
-          </div>
-        )}
-
-        {success && (
-          <div className="mt-4 rounded-lg bg-green-50 p-3 text-sm text-green-600 dark:bg-green-950/30 dark:text-green-400">
-            {success}
-          </div>
-        )}
-
-        <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
-          <div>
-            <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
-              Email Address
-            </label>
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 placeholder-zinc-400 transition-all duration-200 focus:border-violet-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-violet-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white dark:focus:bg-zinc-900"
-              placeholder="you@example.com"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
-              Password
-            </label>
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 placeholder-zinc-400 transition-all duration-200 focus:border-violet-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-violet-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white dark:focus:bg-zinc-900"
-              placeholder="•••••••• (min 6 chars)"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
-              Confirm Password
-            </label>
-            <input
-              type="password"
-              required
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 placeholder-zinc-400 transition-all duration-200 focus:border-violet-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-violet-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white dark:focus:bg-zinc-900"
-              placeholder="••••••••"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full cursor-pointer rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md transition-all hover:bg-violet-700 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:bg-violet-400"
-          >
-            {loading ? "Signing up..." : "Sign Up"}
-          </button>
-        </form>
-
-        <p className="mt-6 text-center text-sm text-zinc-600 dark:text-zinc-400">
-          Already have an account?{" "}
-          <Link
-            to="/login"
-            className="font-medium text-violet-600 hover:text-violet-500 dark:text-violet-400"
-          >
-            Log in here
-          </Link>
-        </p>
+        <ThemeToggle />
       </div>
+
+      <main className="flex flex-1 items-center justify-center px-4 py-8">
+        <Card className="w-full max-w-sm p-6">
+          <div className="mb-5">
+            <h1 className="text-[18px] font-semibold tracking-tight text-text">
+              Create account
+            </h1>
+            <p className="mt-1 text-[13px] text-text-muted">
+              Register to create decks and generate flashcards.
+            </p>
+          </div>
+
+          {error && (
+            <div className="mb-4 rounded-[var(--radius)] border border-danger/30 bg-danger-subtle px-3 py-2 text-[12px] text-danger">
+              {error}
+            </div>
+          )}
+
+          {success && (
+            <div className="mb-4 rounded-[var(--radius)] border border-success/30 bg-success-subtle px-3 py-2 text-[12px] text-success">
+              {success}
+            </div>
+          )}
+
+          <form className="space-y-4" onSubmit={handleSubmit}>
+            <div>
+              <FieldLabel htmlFor="signup-email">Email</FieldLabel>
+              <Input
+                id="signup-email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                className="mt-1.5"
+              />
+            </div>
+
+            <div>
+              <FieldLabel htmlFor="signup-password">Password</FieldLabel>
+              <Input
+                id="signup-password"
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Minimum 6 characters"
+                className="mt-1.5"
+              />
+            </div>
+
+            <div>
+              <FieldLabel htmlFor="signup-confirm">Confirm password</FieldLabel>
+              <Input
+                id="signup-confirm"
+                type="password"
+                required
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Re-enter password"
+                className="mt-1.5"
+              />
+            </div>
+
+            <Button type="submit" loading={loading} className="w-full">
+              {loading ? "Creating account..." : "Create account"}
+            </Button>
+          </form>
+
+          <p className="mt-5 border-t border-border pt-4 text-center text-[12px] text-text-muted">
+            Already have an account?{" "}
+            <Link
+              to="/login"
+              className="font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              Sign in
+            </Link>
+          </p>
+        </Card>
+      </main>
     </div>
   );
 }

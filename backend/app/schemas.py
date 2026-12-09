@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from pydantic import BaseModel, Field
 
 class UserBase(BaseModel):
@@ -68,3 +69,21 @@ class AICard(BaseModel):
 
 class AIGenerationResponse(BaseModel):
     flashcards: list[AICard] = Field(..., description="List of generated flashcards")
+
+
+# Quiz Generation Schemas
+class GenerateQuizRequest(BaseModel):
+    text: str = Field(..., min_length=10, description="Source text or extracted PDF text to generate a quiz from")
+    count: int = Field(5, ge=1, le=20, description="Number of multiple-choice questions to generate")
+    difficulty: Literal["easy", "medium", "hard"] = Field("medium", description="Quiz difficulty level")
+
+
+class QuizQuestion(BaseModel):
+    question: str = Field(..., description="Multiple-choice question")
+    options: list[str] = Field(..., min_length=4, max_length=4, description="Exactly four answer options")
+    correct_index: int = Field(..., ge=0, le=3, description="0-based index of the correct option")
+    explanation: str = Field(..., description="Brief explanation of why the correct option is right")
+
+
+class QuizResponse(BaseModel):
+    questions: list[QuizQuestion] = Field(..., description="List of generated multiple-choice questions")

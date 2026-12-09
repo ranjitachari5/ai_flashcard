@@ -1,14 +1,34 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { Layers, Plus, Trash2, ArrowRight, LogOut, ClipboardCheck } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../api/client";
+import { AppHeader } from "../components/AppHeader";
+import { Button } from "../components/ui/Button";
+import { Input } from "../components/ui/Input";
+import { Card } from "../components/ui/Card";
+import { Badge } from "../components/ui/Badge";
+import {
+  Table,
+  TableHead,
+  TableBody,
+  TableRow,
+  TableHeaderCell,
+  TableCell,
+} from "../components/ui/Table";
+import { Modal } from "../components/ui/Modal";
+import { EmptyState } from "../components/ui/EmptyState";
+import { Skeleton } from "../components/ui/Skeleton";
 
 export default function Dashboard() {
   const { user, logout } = useAuth();
   const [decks, setDecks] = useState([]);
   const [newDeckTitle, setNewDeckTitle] = useState("");
+  const [creating, setCreating] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [deckToDelete, setDeckToDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -16,7 +36,7 @@ export default function Dashboard() {
       try {
         const data = await api.get("/decks");
         setDecks(data);
-      } catch (err) {
+      } catch {
         setError("Failed to load decks");
       } finally {
         setLoading(false);
@@ -28,6 +48,8 @@ export default function Dashboard() {
   const handleCreateDeck = async (e) => {
     e.preventDefault();
     if (!newDeckTitle.trim()) return;
+    setCreating(true);
+    setError("");
 
     try {
       const createdDeck = await api.post("/decks", { title: newDeckTitle.trim() });
@@ -35,22 +57,23 @@ export default function Dashboard() {
       setNewDeckTitle("");
     } catch (err) {
       setError(err.message || "Failed to create deck");
+    } finally {
+      setCreating(false);
     }
   };
 
-  const handleDeleteDeck = async (deckId, e) => {
-    e.stopPropagation(); // Prevent navigating to deck details when clicking delete
-    e.preventDefault();
-
-    if (!confirm("Are you sure you want to delete this deck? All associated flashcards will be permanently lost.")) {
-      return;
-    }
+  const confirmDeleteDeck = async () => {
+    if (!deckToDelete) return;
+    setDeleting(true);
 
     try {
-      await api.delete(`/decks/${deckId}`);
-      setDecks((prev) => prev.filter((d) => d.id !== deckId));
+      await api.delete(`/decks/${deckToDelete.id}`);
+      setDecks((prev) => prev.filter((d) => d.id !== deckToDelete.id));
+      setDeckToDelete(null);
     } catch (err) {
       setError(err.message || "Failed to delete deck");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -60,118 +83,172 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-zinc-50 text-zinc-900 transition-colors duration-300 dark:bg-zinc-950 dark:text-zinc-100">
-      {/* Background ambient glow */}
-      <div className="absolute top-0 right-1/4 -z-10 h-96 w-96 rounded-full bg-violet-500/5 blur-3xl"></div>
+    <div className="flex min-h-screen flex-col bg-bg text-text">
+      <AppHeader
+        left={
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
+              <Layers className="h-4 w-4 text-accent" strokeWidth={1.5} />
+              <span className="text-[13px] font-semibold tracking-tight">AI Flashcards</span>
+            </div>
+            <span className="h-3.5 w-px bg-border" />
+            <Link
+              to="/quiz"
+              className="inline-flex items-center gap-1.5 rounded-[var(--radius)] px-2 py-1 text-[12px] font-medium text-text-muted transition-colors duration-150 hover:bg-surface-subtle hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <ClipboardCheck className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>Quiz</span>
+            </Link>
+          </div>
+        }
+        right={
+          <>
+            <span className="hidden font-mono text-[12px] text-text-muted sm:inline">
+              {user?.email}
+            </span>
+            <Button variant="secondary" size="sm" onClick={handleLogout}>
+              <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span className="hidden sm:inline">Log out</span>
+            </Button>
+          </>
+        }
+      />
 
-      {/* Header */}
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-200/80 bg-white/80 px-6 py-4 backdrop-blur-md dark:border-zinc-800/80 dark:bg-zinc-900/80">
-        <div className="flex items-center gap-2">
-          <span className="text-2xl">⚡</span>
-          <h1 className="bg-gradient-to-r from-violet-600 to-fuchsia-600 bg-clip-text text-xl font-bold text-transparent dark:from-violet-400 dark:to-fuchsia-400">
-            AI Flashcards
-          </h1>
-        </div>
-        <div className="flex items-center gap-4">
-          <span className="text-sm font-medium text-zinc-600 dark:text-zinc-400">
-            {user?.email}
-          </span>
-          <button
-            onClick={handleLogout}
-            className="cursor-pointer rounded-lg bg-zinc-200 px-3.5 py-1.5 text-sm font-semibold transition-all hover:bg-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700"
-          >
-            Log Out
-          </button>
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <main className="mx-auto w-full max-w-5xl flex-1 p-6 md:p-8">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6">
         {error && (
-          <div className="mb-6 rounded-lg bg-red-50 p-3 text-sm text-red-600 dark:bg-red-950/30 dark:text-red-400">
+          <div className="mb-4 rounded-[var(--radius)] border border-danger/30 bg-danger-subtle px-3 py-2 text-[12px] text-danger">
             {error}
           </div>
         )}
 
-        {/* Deck Creation Section */}
-        <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-          <h2 className="text-lg font-bold tracking-tight">Create a New Deck</h2>
-          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Start a new collection of flashcards. You can add cards manually or generate them using AI.
-          </p>
-          <form onSubmit={handleCreateDeck} className="mt-4 flex flex-col gap-3 sm:flex-row">
-            <input
-              type="text"
-              required
-              value={newDeckTitle}
-              onChange={(e) => setNewDeckTitle(e.target.value)}
-              placeholder="e.g. Spanish Vocabulary, Modern History, Chemistry"
-              className="flex-1 rounded-lg border border-zinc-300 bg-zinc-50 px-4 py-2.5 text-sm text-zinc-900 placeholder-zinc-400 transition-all focus:border-violet-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-violet-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white dark:focus:bg-zinc-900"
-            />
-            <button
-              type="submit"
-              className="cursor-pointer rounded-lg bg-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md transition-all hover:bg-violet-700 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:ring-offset-2"
-            >
-              Create Deck
-            </button>
+        <Card className="p-4">
+          <form onSubmit={handleCreateDeck} className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="flex-1">
+              <label htmlFor="new-deck-title" className="sr-only">
+                New deck title
+              </label>
+              <Input
+                id="new-deck-title"
+                type="text"
+                required
+                value={newDeckTitle}
+                onChange={(e) => setNewDeckTitle(e.target.value)}
+                placeholder="New deck title (e.g. Operating Systems)"
+                disabled={creating}
+              />
+            </div>
+            <Button type="submit" loading={creating} className="shrink-0">
+              <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
+              Create deck
+            </Button>
           </form>
-        </section>
+        </Card>
 
-        {/* Decks Grid */}
-        <section className="mt-8">
-          <h2 className="text-xl font-bold tracking-tight mb-4">Your Decks</h2>
+        <section className="mt-6">
+          <div className="mb-3 flex items-center justify-between">
+            <h1 className="text-[14px] font-semibold tracking-tight text-text">
+              Decks
+            </h1>
+            <Badge>{decks.length}</Badge>
+          </div>
+
           {loading ? (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="space-y-2 rounded-[var(--radius)] border border-border bg-surface p-3">
               {[1, 2, 3].map((n) => (
-                <div key={n} className="h-32 animate-pulse rounded-2xl border border-zinc-200 bg-zinc-200/50 dark:border-zinc-800 dark:bg-zinc-800/50"></div>
-              ))}
-            </div>
-          ) : decks.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-2xl border border-zinc-200 bg-white py-12 px-4 text-center dark:border-zinc-800 dark:bg-zinc-900">
-              <span className="text-4xl mb-2">🗂️</span>
-              <p className="text-zinc-800 font-semibold dark:text-zinc-200">No decks created yet</p>
-              <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1 max-w-xs">
-                Create your first deck above to start learning.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {decks.map((deck) => (
-                <div
-                  key={deck.id}
-                  className="group relative flex flex-col justify-between rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm transition-all hover:shadow-md dark:border-zinc-800 dark:bg-zinc-900"
-                >
-                  <Link to={`/decks/${deck.id}`} className="block">
-                    <h3 className="font-bold text-zinc-900 hover:text-violet-600 dark:text-white dark:hover:text-violet-400">
-                      {deck.title}
-                    </h3>
-                    <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
-                      Created on {new Date(deck.created_at).toLocaleDateString()}
-                    </p>
-                  </Link>
-                  <div className="mt-6 flex items-center justify-between">
-                    <Link
-                      to={`/decks/${deck.id}`}
-                      className="text-xs font-semibold text-violet-600 hover:underline dark:text-violet-400"
-                    >
-                      View Deck →
-                    </Link>
-                    <button
-                      onClick={(e) => handleDeleteDeck(deck.id, e)}
-                      className="cursor-pointer rounded-md p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-red-500 transition-all dark:hover:bg-zinc-800"
-                      title="Delete Deck"
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" className="h-4.5 w-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                      </svg>
-                    </button>
-                  </div>
+                <div key={n} className="flex items-center justify-between gap-4 py-1.5">
+                  <Skeleton className="h-4 w-48" />
+                  <Skeleton className="h-4 w-24" />
                 </div>
               ))}
             </div>
+          ) : decks.length === 0 ? (
+            <EmptyState
+              icon={Layers}
+              title="No decks yet"
+              description="Enter a title above to create your first flashcard deck."
+            />
+          ) : (
+            <Table>
+              <TableHead>
+                <tr>
+                  <TableHeaderCell>Title</TableHeaderCell>
+                  <TableHeaderCell className="hidden w-36 sm:table-cell">Created</TableHeaderCell>
+                  <TableHeaderCell className="w-28 text-right">Actions</TableHeaderCell>
+                </tr>
+              </TableHead>
+              <TableBody>
+                {decks.map((deck) => (
+                  <TableRow key={deck.id}>
+                    <TableCell>
+                      <Link
+                        to={`/decks/${deck.id}`}
+                        className="font-medium text-text transition-colors duration-150 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      >
+                        {deck.title}
+                      </Link>
+                    </TableCell>
+                    <TableCell className="hidden font-mono text-[12px] text-text-muted tabular-nums sm:table-cell">
+                      {new Date(deck.created_at).toLocaleDateString()}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="inline-flex items-center gap-1">
+                        <Link
+                          to={`/decks/${deck.id}`}
+                          className="inline-flex h-8 items-center gap-1 rounded-[var(--radius)] px-2 text-[12px] font-medium text-accent transition-colors duration-150 hover:bg-accent-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                        >
+                          Open
+                          <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        </Link>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => setDeckToDelete(deck)}
+                          aria-label={`Delete ${deck.title}`}
+                          title="Delete deck"
+                          className="hover:text-danger"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           )}
         </section>
       </main>
+
+      <Modal
+        open={Boolean(deckToDelete)}
+        onClose={() => !deleting && setDeckToDelete(null)}
+        title="Delete deck"
+        description={
+          deckToDelete
+            ? `Delete "${deckToDelete.title}" and all of its flashcards? This action cannot be undone.`
+            : ""
+        }
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setDeckToDelete(null)}
+              disabled={deleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              loading={deleting}
+              onClick={confirmDeleteDeck}
+            >
+              {deleting ? "Deleting..." : "Delete"}
+            </Button>
+          </>
+        }
+      />
     </div>
   );
 }

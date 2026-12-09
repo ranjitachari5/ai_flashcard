@@ -1,36 +1,77 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
+import {
+  ArrowLeft,
+  Play,
+  Plus,
+  Trash2,
+  FileText,
+  Upload,
+  Sparkles,
+  X,
+  BookOpen,
+} from "lucide-react";
 import { api } from "../api/client";
+import { extractTextFromPdf } from "../utils/pdf";
+import { AppHeader } from "../components/AppHeader";
+import { Button } from "../components/ui/Button";
+import { Textarea, FieldLabel } from "../components/ui/Input";
+import { Select } from "../components/ui/Select";
+import { Card } from "../components/ui/Card";
+import { Badge } from "../components/ui/Badge";
+import {
+  Table,
+  TableHead,
+  TableBody,
+  TableRow,
+  TableHeaderCell,
+  TableCell,
+} from "../components/ui/Table";
+import { Tabs } from "../components/ui/Tabs";
+import { Modal } from "../components/ui/Modal";
+import { EmptyState } from "../components/ui/EmptyState";
+import { Skeleton } from "../components/ui/Skeleton";
+
+const MAX_SOURCE_CHARS = 24000;
 
 export default function DeckDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const fileInputRef = useRef(null);
+
   const [deck, setDeck] = useState(null);
   const [cards, setCards] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  
+
   // Manual card state
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
   const [addingCard, setAddingCard] = useState(false);
 
-  // AI Generation state
+  // Delete modal state
+  const [cardToDelete, setCardToDelete] = useState(null);
+  const [deletingCard, setDeletingCard] = useState(false);
+
+  // AI Generation + PDF state
+  const [inputMode, setInputMode] = useState("text");
   const [sourceText, setSourceText] = useState("");
   const [cardCount, setCardCount] = useState(5);
   const [generating, setGenerating] = useState(false);
   const [genSuccess, setGenSuccess] = useState("");
+  const [pdfMeta, setPdfMeta] = useState(null);
+  const [extractingPdf, setExtractingPdf] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
 
   useEffect(() => {
     async function fetchDeckAndCards() {
       try {
         const deckData = await api.get(`/decks/${id}`);
         setDeck(deckData);
-        
+
         const cardsData = await api.get(`/decks/${id}/flashcards`);
         setCards(cardsData);
       } catch (err) {
-        // If not authorized or not found, redirect home
         console.error(err);
         setError(err.message || "Failed to load deck data");
         setTimeout(() => navigate("/"), 3000);
@@ -45,6 +86,7 @@ export default function DeckDetail() {
     e.preventDefault();
     if (!question.trim() || !answer.trim()) return;
     setAddingCard(true);
+    setError("");
 
     try {
       const createdCard = await api.post(`/decks/${id}/flashcards`, {
@@ -61,10 +103,51 @@ export default function DeckDetail() {
     }
   };
 
+  const handlePdfFile = async (file) => {
+    if (!file) return;
+    if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+      setError("Please select a valid PDF file.");
+      return;
+    }
+
+    setExtractingPdf(true);
+    setError("");
+    setGenSuccess("");
+
+    try {
+      const { text, pageCount } = await extractTextFromPdf(file);
+      const truncated = text.length > MAX_SOURCE_CHARS;
+      const finalText = truncated ? text.slice(0, MAX_SOURCE_CHARS) : text;
+
+      setSourceText(finalText);
+      setPdfMeta({
+        name: file.name,
+        pageCount,
+        truncated,
+      });
+    } catch (err) {
+      setError(err.message || "Failed to read PDF file.");
+      setPdfMeta(null);
+    } finally {
+      setExtractingPdf(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    }
+  };
+
+  const clearPdf = () => {
+    setPdfMeta(null);
+    setSourceText("");
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
+
   const handleGenerateCards = async (e) => {
     e.preventDefault();
     if (!sourceText.trim() || sourceText.trim().length < 10) {
-      setError("Please paste a longer text paragraph (min 10 characters)");
+      setError("Provide at least 10 characters of source text or upload a PDF.");
       return;
     }
     setGenerating(true);
@@ -78,7 +161,8 @@ export default function DeckDetail() {
       });
       setCards((prev) => [...prev, ...generatedCards]);
       setSourceText("");
-      setGenSuccess(`Successfully generated ${generatedCards.length} AI flashcards!`);
+      setPdfMeta(null);
+      setGenSuccess(`Generated ${generatedCards.length} flashcards.`);
     } catch (err) {
       setError(err.message || "AI generation failed. Please check your API key or try again.");
     } finally {
@@ -86,257 +170,375 @@ export default function DeckDetail() {
     }
   };
 
-  const handleDeleteCard = async (cardId) => {
+  const confirmDeleteCard = async () => {
+    if (!cardToDelete) return;
+    setDeletingCard(true);
+
     try {
-      await api.delete(`/flashcards/${cardId}`);
-      setCards((prev) => prev.filter((c) => c.id !== cardId));
+      await api.delete(`/flashcards/${cardToDelete.id}`);
+      setCards((prev) => prev.filter((c) => c.id !== cardToDelete.id));
+      setCardToDelete(null);
     } catch (err) {
       setError(err.message || "Failed to delete card");
+    } finally {
+      setDeletingCard(false);
     }
   };
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-zinc-50 dark:bg-zinc-950">
-        <div className="h-10 w-10 animate-spin rounded-full border-4 border-violet-600 border-t-transparent"></div>
+      <div className="flex min-h-screen flex-col bg-bg text-text">
+        <AppHeader
+          left={<Skeleton className="h-4 w-40" />}
+          right={<Skeleton className="h-8 w-24" />}
+        />
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <div className="space-y-6 lg:col-span-2">
+              <Skeleton className="h-40 w-full" />
+              <Skeleton className="h-56 w-full" />
+            </div>
+            <Skeleton className="h-80 w-full" />
+          </div>
+        </main>
       </div>
     );
   }
 
   if (error && !deck) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-zinc-50 px-4 text-center dark:bg-zinc-950">
-        <span className="text-4xl mb-2">⚠️</span>
-        <h2 className="text-xl font-bold">Error Accessing Deck</h2>
-        <p className="text-sm text-zinc-500 mt-1">{error}</p>
-        <p className="text-xs text-zinc-400 mt-4">Redirecting you to Dashboard...</p>
+      <div className="flex min-h-screen flex-col items-center justify-center bg-bg px-4 text-center text-text">
+        <Card className="w-full max-w-sm p-6">
+          <h2 className="text-[14px] font-semibold">Unable to load deck</h2>
+          <p className="mt-1 text-[13px] text-danger">{error}</p>
+          <p className="mt-3 text-[12px] text-text-muted">Redirecting to decks...</p>
+        </Card>
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-zinc-50 text-zinc-900 transition-colors duration-300 dark:bg-zinc-950 dark:text-zinc-100">
-      {/* Header */}
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-200/80 bg-white/80 px-6 py-4 backdrop-blur-md dark:border-zinc-800/80 dark:bg-zinc-900/80">
-        <div className="flex items-center gap-4">
-          <Link to="/" className="text-sm font-semibold text-zinc-500 hover:text-zinc-800 dark:hover:text-white transition-all">
-            ← Back to Decks
-          </Link>
-          <div className="h-4 w-px bg-zinc-300 dark:bg-zinc-700"></div>
-          <h1 className="text-lg font-bold text-zinc-900 dark:text-white">
-            {deck?.title}
-          </h1>
-        </div>
-        <div>
-          {cards.length > 0 ? (
+    <div className="flex min-h-screen flex-col bg-bg text-text">
+      <AppHeader
+        left={
+          <>
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1.5 text-[12px] font-medium text-text-muted transition-colors duration-150 hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>Decks</span>
+            </Link>
+            <span className="h-3.5 w-px bg-border" />
+            <h1 className="truncate text-[13px] font-semibold text-text">
+              {deck?.title}
+            </h1>
+          </>
+        }
+        right={
+          cards.length > 0 ? (
             <Link
               to={`/decks/${id}/study`}
-              className="cursor-pointer rounded-lg bg-violet-600 px-5 py-2.5 text-sm font-bold text-white shadow-md transition-all hover:bg-violet-700 focus:outline-none focus:ring-2 focus:ring-violet-500"
+              className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius)] bg-accent px-3 text-[12px] font-medium text-accent-fg transition-colors duration-150 hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
-              🚀 Start Study Session ({cards.length})
+              <Play className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span className="tabular-nums">Study ({cards.length})</span>
             </Link>
           ) : (
-            <button
-              disabled
-              className="rounded-lg bg-zinc-300 dark:bg-zinc-800 px-5 py-2.5 text-sm font-bold text-zinc-400 dark:text-zinc-600 cursor-not-allowed"
-            >
-              🚀 Start Study (0 Cards)
-            </button>
-          )}
-        </div>
-      </header>
+            <Button variant="secondary" size="sm" disabled>
+              <Play className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span className="tabular-nums">Study (0)</span>
+            </Button>
+          )
+        }
+      />
 
-      {/* Main Content Area */}
-      <main className="mx-auto w-full max-w-6xl flex-1 p-6 md:p-8">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
         {error && (
-          <div className="mb-6 rounded-lg bg-red-50 p-3 text-sm text-red-600 dark:bg-red-950/30 dark:text-red-400">
+          <div className="mb-4 rounded-[var(--radius)] border border-danger/30 bg-danger-subtle px-3 py-2 text-[12px] text-danger">
             {error}
           </div>
         )}
 
         {genSuccess && (
-          <div className="mb-6 rounded-lg bg-green-50 p-3 text-sm text-green-600 dark:bg-green-950/30 dark:text-green-400">
+          <div className="mb-4 rounded-[var(--radius)] border border-success/30 bg-success-subtle px-3 py-2 text-[12px] text-success">
             {genSuccess}
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
-          
-          {/* LEFT AREA: Add card manually & flashcard grid */}
-          <div className="lg:col-span-2 space-y-8">
-            
-            {/* Manual Card Creation */}
-            <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-              <h2 className="text-lg font-bold tracking-tight">Add a Flashcard Manually</h2>
-              <form onSubmit={handleAddCard} className="mt-4 space-y-4">
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          {/* LEFT: Manual card creation & cards table */}
+          <div className="space-y-6 lg:col-span-2">
+            <Card className="p-5">
+              <h2 className="text-[14px] font-semibold text-text">Add card</h2>
+              <form onSubmit={handleAddCard} className="mt-3 space-y-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-500 uppercase tracking-wider dark:text-zinc-400">
-                      Question
-                    </label>
-                    <textarea
+                    <FieldLabel htmlFor="card-question">Question</FieldLabel>
+                    <Textarea
+                      id="card-question"
                       required
                       rows={2}
                       value={question}
                       onChange={(e) => setQuestion(e.target.value)}
-                      placeholder="e.g. What is the capital of Spain?"
-                      className="mt-1 block w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 placeholder-zinc-400 transition-all focus:border-violet-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-violet-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white dark:focus:bg-zinc-900"
+                      placeholder="What is virtual memory?"
+                      className="mt-1.5"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-500 uppercase tracking-wider dark:text-zinc-400">
-                      Answer
-                    </label>
-                    <textarea
+                    <FieldLabel htmlFor="card-answer">Answer</FieldLabel>
+                    <Textarea
+                      id="card-answer"
                       required
                       rows={2}
                       value={answer}
                       onChange={(e) => setAnswer(e.target.value)}
-                      placeholder="e.g. Madrid"
-                      className="mt-1 block w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 placeholder-zinc-400 transition-all focus:border-violet-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-violet-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white dark:focus:bg-zinc-900"
+                      placeholder="Memory management technique..."
+                      className="mt-1.5"
                     />
                   </div>
                 </div>
                 <div className="flex justify-end">
-                  <button
-                    type="submit"
-                    disabled={addingCard}
-                    className="cursor-pointer rounded-lg bg-violet-600 px-5 py-2 text-sm font-semibold text-white shadow-md transition-all hover:bg-violet-700 disabled:bg-violet-400"
-                  >
-                    {addingCard ? "Adding..." : "Add Flashcard"}
-                  </button>
+                  <Button type="submit" size="sm" loading={addingCard}>
+                    <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    {addingCard ? "Adding..." : "Add card"}
+                  </Button>
                 </div>
               </form>
-            </section>
+            </Card>
 
-            {/* Flashcard List */}
             <section>
-              <h2 className="text-xl font-bold tracking-tight mb-4">Deck Cards ({cards.length})</h2>
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="text-[14px] font-semibold text-text">Cards</h2>
+                <Badge>{cards.length}</Badge>
+              </div>
+
               {cards.length === 0 ? (
-                <div className="flex flex-col items-center justify-center rounded-2xl border border-zinc-200 bg-white py-12 px-4 text-center dark:border-zinc-800 dark:bg-zinc-900">
-                  <span className="text-4xl mb-2">🃏</span>
-                  <p className="text-zinc-800 font-semibold dark:text-zinc-200">No cards in this deck yet</p>
-                  <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
-                    Add cards manually above or use the AI Generator panel to auto-generate them!
-                  </p>
-                </div>
+                <EmptyState
+                  icon={BookOpen}
+                  title="No cards in this deck"
+                  description="Add a card above or generate a set from text or a PDF."
+                />
               ) : (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  {cards.map((card) => (
-                    <div
-                      key={card.id}
-                      className="group relative flex flex-col justify-between rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
-                    >
-                      <div className="space-y-3">
-                        <div>
-                          <span className="text-xs font-semibold text-violet-600 dark:text-violet-400 uppercase tracking-wider">
-                            Question
-                          </span>
-                          <p className="mt-0.5 text-sm font-medium text-zinc-800 dark:text-zinc-200">
-                            {card.question}
-                          </p>
-                        </div>
-                        <div className="border-t border-zinc-100 pt-2.5 dark:border-zinc-800">
-                          <span className="text-xs font-semibold text-fuchsia-600 dark:text-fuchsia-400 uppercase tracking-wider">
-                            Answer
-                          </span>
-                          <p className="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">
+                <Table>
+                  <TableHead>
+                    <tr>
+                      <TableHeaderCell className="w-10">#</TableHeaderCell>
+                      <TableHeaderCell>Question</TableHeaderCell>
+                      <TableHeaderCell className="hidden sm:table-cell">Answer</TableHeaderCell>
+                      <TableHeaderCell className="w-12 text-right">
+                        <span className="sr-only">Delete</span>
+                      </TableHeaderCell>
+                    </tr>
+                  </TableHead>
+                  <TableBody>
+                    {cards.map((card, idx) => (
+                      <TableRow key={card.id}>
+                        <TableCell className="font-mono text-[12px] text-text-subtle tabular-nums">
+                          {idx + 1}
+                        </TableCell>
+                        <TableCell className="max-w-xs">
+                          <p className="font-medium text-text">{card.question}</p>
+                          <p className="mt-1 text-[12px] text-text-muted sm:hidden">
                             {card.answer}
                           </p>
-                        </div>
-                      </div>
-                      <div className="absolute top-4 right-4 opacity-60 hover:opacity-100 transition-opacity z-10">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            e.preventDefault();
-                            if (confirm("Are you sure you want to delete this flashcard?")) {
-                              handleDeleteCard(card.id);
-                            }
-                          }}
-                          className="cursor-pointer rounded-md p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-red-500 transition-all dark:hover:bg-zinc-800"
-                          title="Delete Flashcard"
-                        >
-                          <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                          </svg>
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                        </TableCell>
+                        <TableCell className="hidden max-w-sm text-text-muted sm:table-cell">
+                          {card.answer}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => setCardToDelete(card)}
+                            aria-label="Delete card"
+                            title="Delete card"
+                            className="hover:text-danger"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               )}
             </section>
-
           </div>
 
-          {/* RIGHT COLUMN: AI Generator Panel */}
-          <div className="space-y-6">
-            <section className="rounded-2xl border-2 border-violet-500/20 bg-violet-50/20 p-6 shadow-sm dark:border-violet-500/10 dark:bg-violet-950/5">
-              <div className="flex items-center gap-2">
-                <span className="text-xl">✨</span>
-                <h2 className="text-lg font-bold tracking-tight text-violet-900 dark:text-violet-300">
-                  Generate with AI
-                </h2>
+          {/* RIGHT: AI Generator with Text / PDF tabs */}
+          <div>
+            <Card className="p-5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[14px] font-semibold text-text">Generate cards</h2>
+                <Tabs
+                  activeTab={inputMode}
+                  onChange={setInputMode}
+                  tabs={[
+                    { id: "text", label: "Text", icon: FileText },
+                    { id: "pdf", label: "PDF", icon: Upload },
+                  ]}
+                />
               </div>
-              <p className="mt-1.5 text-xs text-violet-750 dark:text-zinc-400 leading-relaxed">
-                Paste textbook sections, book definitions, or summaries, and our AI will automatically create structured flashcard sets.
-              </p>
-              
+
               <form onSubmit={handleGenerateCards} className="mt-4 space-y-4">
+                {inputMode === "pdf" && (
+                  <div>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".pdf,application/pdf"
+                      onChange={(e) => handlePdfFile(e.target.files?.[0])}
+                      className="hidden"
+                      disabled={generating || extractingPdf}
+                    />
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() =>
+                        !generating && !extractingPdf && fileInputRef.current?.click()
+                      }
+                      onKeyDown={(e) => {
+                        if (
+                          (e.key === "Enter" || e.key === " ") &&
+                          !generating &&
+                          !extractingPdf
+                        ) {
+                          e.preventDefault();
+                          fileInputRef.current?.click();
+                        }
+                      }}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setIsDragging(true);
+                      }}
+                      onDragLeave={() => setIsDragging(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setIsDragging(false);
+                        handlePdfFile(e.dataTransfer.files?.[0]);
+                      }}
+                      className={`flex cursor-pointer flex-col items-center justify-center rounded-[var(--radius)] border border-dashed px-4 py-4 text-center transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                        isDragging
+                          ? "border-accent bg-accent-subtle"
+                          : "border-border-strong bg-bg hover:border-accent"
+                      }`}
+                    >
+                      <Upload className="mb-1.5 h-4 w-4 text-accent" strokeWidth={1.5} />
+                      <span className="text-[12px] font-medium text-text">
+                        {extractingPdf ? "Extracting PDF text..." : "Choose or drop a PDF"}
+                      </span>
+                      <span className="mt-0.5 text-[11px] text-text-subtle">
+                        Extracted locally in browser
+                      </span>
+                    </div>
+
+                    {pdfMeta && (
+                      <div className="mt-2 flex items-center justify-between gap-2 rounded-[var(--radius)] border border-border bg-surface-subtle px-2.5 py-1.5 text-[12px]">
+                        <div className="min-w-0 truncate">
+                          <span className="font-medium text-text">{pdfMeta.name}</span>{" "}
+                          <span className="font-mono text-[11px] text-text-muted tabular-nums">
+                            ({pdfMeta.pageCount}p{pdfMeta.truncated ? ", truncated" : ""})
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={clearPdf}
+                          className="inline-flex cursor-pointer items-center text-text-muted hover:text-text"
+                          aria-label="Clear PDF"
+                        >
+                          <X className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-500 uppercase tracking-wider dark:text-zinc-400">
-                    Source text
-                  </label>
-                  <textarea
+                  <div className="flex items-center justify-between">
+                    <FieldLabel htmlFor="source-text">
+                      {inputMode === "pdf" ? "Extracted text" : "Source text"}
+                    </FieldLabel>
+                    {sourceText.length > 0 && (
+                      <span className="font-mono text-[11px] text-text-subtle tabular-nums">
+                        {sourceText.length.toLocaleString()} chars
+                      </span>
+                    )}
+                  </div>
+                  <Textarea
+                    id="source-text"
                     required
-                    rows={8}
+                    rows={7}
                     value={sourceText}
                     onChange={(e) => setSourceText(e.target.value)}
-                    disabled={generating}
-                    placeholder="Paste your notes, definitions, or study text here..."
-                    className="mt-1 block w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 placeholder-zinc-400 transition-all focus:border-violet-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-violet-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white dark:focus:bg-zinc-900"
+                    disabled={generating || extractingPdf}
+                    placeholder={
+                      inputMode === "pdf"
+                        ? "Upload a PDF above to populate text..."
+                        : "Paste study notes, definitions, or excerpts..."
+                    }
+                    className="mt-1.5"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-500 uppercase tracking-wider dark:text-zinc-400">
-                    Flashcard Count
-                  </label>
-                  <select
+                  <FieldLabel htmlFor="card-count">Card count</FieldLabel>
+                  <Select
+                    id="card-count"
                     value={cardCount}
                     onChange={(e) => setCardCount(e.target.value)}
                     disabled={generating}
-                    className="mt-1 block w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 transition-all focus:border-violet-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-violet-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white dark:focus:bg-zinc-900"
+                    className="mt-1.5"
                   >
                     {[3, 5, 8, 10, 12, 15].map((count) => (
                       <option key={count} value={count}>
-                        {count} Flashcards
+                        {count} cards
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
 
-                <button
+                <Button
                   type="submit"
-                  disabled={generating}
-                  className="w-full cursor-pointer flex justify-center items-center gap-2 rounded-lg bg-violet-600 py-2.5 text-sm font-semibold text-white shadow-md transition-all hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-violet-400"
+                  loading={generating}
+                  disabled={extractingPdf}
+                  className="w-full"
                 >
-                  {generating ? (
-                    <>
-                      <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"></div>
-                      Generating AI Cards...
-                    </>
-                  ) : (
-                    "🪄 Generate Flashcards"
-                  )}
-                </button>
+                  {!generating && <Sparkles className="h-3.5 w-3.5" strokeWidth={1.5} />}
+                  {generating ? "Generating..." : "Generate flashcards"}
+                </Button>
               </form>
-            </section>
+            </Card>
           </div>
-
         </div>
       </main>
+
+      <Modal
+        open={Boolean(cardToDelete)}
+        onClose={() => !deletingCard && setCardToDelete(null)}
+        title="Delete card"
+        description="Remove this flashcard from the deck? This action cannot be undone."
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setCardToDelete(null)}
+              disabled={deletingCard}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              loading={deletingCard}
+              onClick={confirmDeleteCard}
+            >
+              {deletingCard ? "Deleting..." : "Delete"}
+            </Button>
+          </>
+        }
+      />
     </div>
   );
 }
