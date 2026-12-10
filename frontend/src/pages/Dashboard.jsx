@@ -88,7 +88,11 @@ export default function Dashboard() {
         left={
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2">
-              <Layers className="h-4 w-4 text-accent" strokeWidth={1.5} />
+              <img
+                src="/logo.jpg"
+                alt="AI Flashcards"
+                className="h-6 w-6 rounded-[4px] object-cover"
+              />
               <span className="text-[13px] font-semibold tracking-tight">AI Flashcards</span>
             </div>
             <span className="h-3.5 w-px bg-border" />

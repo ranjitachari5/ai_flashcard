@@ -26,9 +26,11 @@ export function AuthLayout({ children }) {
       {/* Top bar: Brand + ThemeToggle */}
       <header className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-5">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-[var(--radius)] bg-accent-subtle text-accent">
-            <Brain className="h-5 w-5" strokeWidth={1.75} />
-          </div>
+          <img
+            src="/logo.jpg"
+            alt="AI Flashcard Generator"
+            className="h-9 w-9 rounded-[var(--radius)] object-cover"
+          />
           <div className="leading-tight">
             <div className="text-[14px] font-semibold tracking-tight text-text">
               AI Flashcard
@@ -103,9 +105,11 @@ export function AuthLayout({ children }) {
         <section className="flex items-center justify-center lg:col-span-6">
           <div className="w-full max-w-md rounded-xl border border-border bg-surface p-7 shadow-[var(--shadow-overlay)] sm:p-9">
             <div className="mb-6 flex justify-center">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent-subtle text-accent">
-                <Brain className="h-6 w-6" strokeWidth={1.75} />
-              </div>
+              <img
+                src="/logo.jpg"
+                alt="AI Flashcard Generator"
+                className="h-12 w-12 rounded-xl object-cover"
+              />
             </div>
             {children}
           </div>
