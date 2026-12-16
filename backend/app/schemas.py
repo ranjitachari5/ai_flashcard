@@ -87,3 +87,87 @@ class QuizQuestion(BaseModel):
 
 class QuizResponse(BaseModel):
     questions: list[QuizQuestion] = Field(..., description="List of generated multiple-choice questions")
+
+
+# Quiz Room Schemas
+class CreateRoomRequest(BaseModel):
+    title: str = Field(..., min_length=1, max_length=255)
+    text: str = Field(..., min_length=10)
+    count: int = Field(5, ge=1, le=20)
+    difficulty: Literal["easy", "medium", "hard"] = "medium"
+    time_limit_seconds: int = Field(20, ge=5, le=120)
+
+
+class RoomSummary(BaseModel):
+    id: int
+    code: str
+    title: str
+    difficulty: str
+    time_limit_seconds: int
+    status: str
+    current_question_index: int
+    total_questions: int
+    participant_count: int
+    created_at: datetime
+
+
+class LeaderboardEntry(BaseModel):
+    rank: int
+    participant_id: int
+    name: str
+    score: int
+    correct_count: int
+    total_time_ms: int
+
+
+class JoinRoomRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+
+
+class JoinRoomResponse(BaseModel):
+    participant_id: int
+    name: str
+    player_token: str
+    room_code: str
+
+
+class SubmitAnswerRequest(BaseModel):
+    player_token: str = Field(..., min_length=1)
+    question_index: int = Field(..., ge=0)
+    selected_index: int = Field(..., ge=0, le=3)
+
+
+class SubmitAnswerResponse(BaseModel):
+    is_correct: bool
+    correct_index: int
+    points_awarded: int
+    explanation: str
+    total_score: int
+
+
+class RoomPublicQuestion(BaseModel):
+    index: int
+    question: str
+    options: list[str]
+
+
+class RoomStateResponse(BaseModel):
+    code: str
+    title: str
+    difficulty: str
+    status: str
+    time_limit_seconds: int
+    current_question_index: int
+    total_questions: int
+    remaining_seconds: int
+    answered_count: int
+    participant_count: int
+    current_question: RoomPublicQuestion | None = None
+    my_answer: SubmitAnswerResponse | None = None
+    my_score: int | None = None
+    leaderboard: list[LeaderboardEntry]
+
+
+class RoomHostResponse(RoomStateResponse):
+    correct_index: int | None = None
+    explanation: str | None = None

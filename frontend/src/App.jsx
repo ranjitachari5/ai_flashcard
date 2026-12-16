@@ -5,6 +5,10 @@ import Dashboard from "./pages/Dashboard";
 import DeckDetail from "./pages/DeckDetail";
 import Study from "./pages/Study";
 import Quiz from "./pages/Quiz";
+import Rooms from "./pages/Rooms";
+import RoomHost from "./pages/RoomHost";
+import RoomPlay from "./pages/RoomPlay";
+import JoinRoom from "./pages/JoinRoom";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 
 export default function App() {
@@ -47,6 +51,24 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route
+        path="/rooms"
+        element={
+          <ProtectedRoute>
+            <Rooms />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/rooms/:code/host"
+        element={
+          <ProtectedRoute>
+            <RoomHost />
+          </ProtectedRoute>
+        }
+      />
+      <Route path="/room/:code" element={<RoomPlay />} />
+      <Route path="/join" element={<JoinRoom />} />
     </Routes>
   );
 }

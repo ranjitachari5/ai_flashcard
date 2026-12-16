@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Layers, Plus, Trash2, ArrowRight, LogOut, ClipboardCheck } from "lucide-react";
+import { Layers, Plus, Trash2, ArrowRight, LogOut, ClipboardCheck, Radio } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../api/client";
 import { AppHeader } from "../components/AppHeader";
@@ -102,6 +102,13 @@ export default function Dashboard() {
             >
               <ClipboardCheck className="h-3.5 w-3.5" strokeWidth={1.5} />
               <span>Quiz</span>
+            </Link>
+            <Link
+              to="/rooms"
+              className="inline-flex items-center gap-1.5 rounded-[var(--radius)] px-2 py-1 text-[12px] font-medium text-text-muted transition-colors duration-150 hover:bg-surface-subtle hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <Radio className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>Rooms</span>
             </Link>
           </div>
         }

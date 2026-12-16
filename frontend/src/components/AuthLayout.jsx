@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Brain, Zap, Layers, FileText, RotateCw } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Brain, Zap, Layers, FileText, RotateCw, Hash } from "lucide-react";
 import ThemeToggle from "./ThemeToggle";
 
 const HIGHLIGHTS = [
@@ -38,7 +39,16 @@ export function AuthLayout({ children }) {
             <div className="text-[11px] text-text-muted">Generator</div>
           </div>
         </div>
-        <ThemeToggle />
+        <div className="flex items-center gap-2">
+          <Link
+            to="/join"
+            className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius)] border border-border bg-surface px-3 text-[12px] font-medium text-text transition-colors duration-150 hover:border-border-strong hover:bg-surface-subtle"
+          >
+            <Hash className="h-3.5 w-3.5 text-accent" strokeWidth={1.5} />
+            Join room
+          </Link>
+          <ThemeToggle />
+        </div>
       </header>
 
       {/* Main 2-column layout */}

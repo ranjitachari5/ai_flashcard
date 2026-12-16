@@ -6,6 +6,7 @@ from app.routers.decks import router as decks_router
 from app.routers.flashcards import router as flashcards_router
 from app.routers.generate import router as generate_router
 from app.routers.quiz import router as quiz_router
+from app.routers.rooms import router as rooms_router
 
 app = FastAPI(title="AI Flashcard Generator API")
 
@@ -30,6 +31,7 @@ app.include_router(decks_router)
 app.include_router(flashcards_router)
 app.include_router(generate_router)
 app.include_router(quiz_router)
+app.include_router(rooms_router)
 
 @app.get("/")
 def read_root():
