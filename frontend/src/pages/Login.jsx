@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Mail, Lock, Eye, EyeOff, ArrowRight } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { AuthLayout } from "../components/AuthLayout";
@@ -15,6 +15,10 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const redirectTarget = searchParams.get("redirect");
+  const safeRedirect =
+    redirectTarget && redirectTarget.startsWith("/") ? redirectTarget : "/";
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -23,7 +27,7 @@ export default function Login() {
 
     try {
       await login(email, password, rememberMe);
-      navigate("/");
+      navigate(safeRedirect, { replace: true });
     } catch (err) {
       setError(err.message || "Invalid email or password");
     } finally {
@@ -126,7 +130,11 @@ export default function Login() {
       <p className="mt-6 text-center text-[12px] text-text-muted">
         Don&apos;t have an account?{" "}
         <Link
-          to="/signup"
+          to={
+            redirectTarget
+              ? `/signup?redirect=${encodeURIComponent(safeRedirect)}`
+              : "/signup"
+          }
           className="font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           Sign Up

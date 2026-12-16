@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Mail, Lock, Eye, EyeOff, ArrowRight, Check, Circle } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { AuthLayout } from "../components/AuthLayout";
@@ -16,6 +16,10 @@ export default function Signup() {
   const [loading, setLoading] = useState(false);
   const { signup } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const redirectTarget = searchParams.get("redirect");
+  const safeRedirect =
+    redirectTarget && redirectTarget.startsWith("/") ? redirectTarget : "";
 
   const hasMinLength = password.length >= 6;
   const passwordsMatch = confirmPassword.length > 0 && password === confirmPassword;
@@ -41,7 +45,11 @@ export default function Signup() {
       await signup(email, password);
       setSuccess("Account created. Redirecting to login...");
       setTimeout(() => {
-        navigate("/login");
+        navigate(
+          safeRedirect
+            ? `/login?redirect=${encodeURIComponent(safeRedirect)}`
+            : "/login"
+        );
       }, 1500);
     } catch (err) {
       setError(err.message || "Failed to create account. Email may be taken.");
@@ -178,7 +186,11 @@ export default function Signup() {
       <p className="mt-6 text-center text-[12px] text-text-muted">
         Already have an account?{" "}
         <Link
-          to="/login"
+          to={
+            safeRedirect
+              ? `/login?redirect=${encodeURIComponent(safeRedirect)}`
+              : "/login"
+          }
           className="font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           Login

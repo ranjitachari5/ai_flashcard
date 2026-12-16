@@ -95,7 +95,7 @@ class CreateRoomRequest(BaseModel):
     text: str = Field(..., min_length=10)
     count: int = Field(5, ge=1, le=20)
     difficulty: Literal["easy", "medium", "hard"] = "medium"
-    time_limit_seconds: int = Field(20, ge=5, le=120)
+    time_limit_seconds: int = Field(600, ge=60, le=7200)
 
 
 class RoomSummary(BaseModel):
@@ -137,12 +137,9 @@ class SubmitAnswerRequest(BaseModel):
     selected_index: int = Field(..., ge=0, le=3)
 
 
-class SubmitAnswerResponse(BaseModel):
-    is_correct: bool
-    correct_index: int
-    points_awarded: int
-    explanation: str
-    total_score: int
+class SaveAnswerResponse(BaseModel):
+    question_index: int
+    selected_index: int
 
 
 class RoomPublicQuestion(BaseModel):
@@ -151,23 +148,40 @@ class RoomPublicQuestion(BaseModel):
     options: list[str]
 
 
+class RoomAnswerReview(BaseModel):
+    index: int
+    question: str
+    options: list[str]
+    selected_index: int | None
+    correct_index: int
+    is_correct: bool
+    explanation: str
+
+
 class RoomStateResponse(BaseModel):
     code: str
     title: str
     difficulty: str
     status: str
     time_limit_seconds: int
-    current_question_index: int
     total_questions: int
     remaining_seconds: int
-    answered_count: int
     participant_count: int
-    current_question: RoomPublicQuestion | None = None
-    my_answer: SubmitAnswerResponse | None = None
+    questions: list[RoomPublicQuestion] = []
+    my_answers: dict[int, int] = {}
     my_score: int | None = None
+    review: list[RoomAnswerReview] = []
     leaderboard: list[LeaderboardEntry]
 
 
-class RoomHostResponse(RoomStateResponse):
-    correct_index: int | None = None
-    explanation: str | None = None
+class RoomHostResponse(BaseModel):
+    code: str
+    title: str
+    difficulty: str
+    status: str
+    time_limit_seconds: int
+    total_questions: int
+    remaining_seconds: int
+    participant_count: int
+    total_answers_submitted: int
+    leaderboard: list[LeaderboardEntry]

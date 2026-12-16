@@ -59,7 +59,7 @@ export default function Rooms() {
   const [sourceText, setSourceText] = useState("");
   const [count, setCount] = useState(5);
   const [difficulty, setDifficulty] = useState("medium");
-  const [timeLimit, setTimeLimit] = useState(20);
+  const [timeLimit, setTimeLimit] = useState(600);
   const [pdfMeta, setPdfMeta] = useState(null);
   const [extractingPdf, setExtractingPdf] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -335,7 +335,7 @@ export default function Rooms() {
                     </Select>
                   </div>
                   <div>
-                    <FieldLabel htmlFor="room-timer">Per question</FieldLabel>
+                    <FieldLabel htmlFor="room-timer">Duration</FieldLabel>
                     <Select
                       id="room-timer"
                       value={timeLimit}
@@ -343,9 +343,16 @@ export default function Rooms() {
                       disabled={creating}
                       className="mt-1.5"
                     >
-                      {[10, 15, 20, 30, 45, 60].map((sec) => (
-                        <option key={sec} value={sec}>
-                          {sec}s
+                      {[
+                        { sec: 300, label: "5 min" },
+                        { sec: 600, label: "10 min" },
+                        { sec: 900, label: "15 min" },
+                        { sec: 1200, label: "20 min" },
+                        { sec: 1800, label: "30 min" },
+                        { sec: 3600, label: "60 min" },
+                      ].map((opt) => (
+                        <option key={opt.sec} value={opt.sec}>
+                          {opt.label}
                         </option>
                       ))}
                     </Select>
@@ -440,7 +447,7 @@ export default function Rooms() {
                           <span>·</span>
                           <span>{room.total_questions}q</span>
                           <span>·</span>
-                          <span>{room.time_limit_seconds}s</span>
+                          <span>{Math.round(room.time_limit_seconds / 60)}m</span>
                         </div>
                       </TableCell>
                       <TableCell>

@@ -1,7 +1,16 @@
-import { useState, useEffect, useCallback } from "react";
-import { useParams } from "react-router-dom";
-import { Clock, Check, X, Users, ArrowRight } from "lucide-react";
+import { useState, useEffect } from "react";
+import { useParams, Link } from "react-router-dom";
+import {
+  Clock,
+  Users,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Check,
+  X,
+} from "lucide-react";
 import { api } from "../api/client";
+import { useAuth } from "../context/AuthContext";
 import { AppHeader } from "../components/AppHeader";
 import { Leaderboard } from "../components/Leaderboard";
 import { Button } from "../components/ui/Button";
@@ -12,8 +21,16 @@ import { Skeleton } from "../components/ui/Skeleton";
 
 const OPTION_LABELS = ["A", "B", "C", "D"];
 
+function formatMMSS(totalSeconds) {
+  const s = Math.max(0, totalSeconds);
+  const mins = Math.floor(s / 60);
+  const secs = s % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
 export default function RoomPlay() {
   const { code } = useParams();
+  const { user } = useAuth();
   const storageKey = `room_player_${code?.toUpperCase()}`;
 
   const [player, setPlayer] = useState(() => {
@@ -25,13 +42,16 @@ export default function RoomPlay() {
     }
   });
 
-  const [nameInput, setNameInput] = useState("");
+  const [nameInput, setNameInput] = useState(() =>
+    user?.email ? user.email.split("@")[0] : ""
+  );
   const [joining, setJoining] = useState(false);
   const [room, setRoom] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [localAnswer, setLocalAnswer] = useState(null);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [localAnswers, setLocalAnswers] = useState({});
+  const [savingIndex, setSavingIndex] = useState(null);
   const [displaySeconds, setDisplaySeconds] = useState(0);
 
   const playerToken = player?.player_token || null;
@@ -47,12 +67,8 @@ export default function RoomPlay() {
         if (!active) return;
         setRoom(data);
         setDisplaySeconds(data.remaining_seconds);
-        if (data.my_answer) {
-          setLocalAnswer(data.my_answer);
-        } else {
-          setLocalAnswer((prev) =>
-            prev && prev._questionIndex === data.current_question_index ? prev : null
-          );
+        if (data.my_answers) {
+          setLocalAnswers((prev) => ({ ...data.my_answers, ...prev }));
         }
         setError("");
       } catch (err) {
@@ -76,7 +92,7 @@ export default function RoomPlay() {
       setDisplaySeconds((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
     return () => clearInterval(ticker);
-  }, [room?.status, room?.current_question_index]);
+  }, [room?.status]);
 
   const handleJoin = async (e) => {
     e.preventDefault();
@@ -97,66 +113,53 @@ export default function RoomPlay() {
     }
   };
 
-  const handleSelectOption = useCallback(
-    async (optionIndex) => {
-      if (!player || !room?.current_question || localAnswer || submitting || displaySeconds <= 0) {
-        return;
-      }
-      setSubmitting(true);
-      setError("");
+  const handleSelectOption = async (questionIndex, optionIndex) => {
+    if (!player || room?.status !== "active" || displaySeconds <= 0) return;
 
-      try {
-        const res = await api.post(`/rooms/${code}/answer`, {
-          player_token: player.player_token,
-          question_index: room.current_question.index,
-          selected_index: optionIndex,
-        });
-        setLocalAnswer({
-          ...res,
-          selected_index: optionIndex,
-          _questionIndex: room.current_question.index,
-        });
-      } catch (err) {
-        setError(err.message || "Could not submit answer");
-      } finally {
-        setSubmitting(false);
-      }
-    },
-    [code, displaySeconds, localAnswer, player, room, submitting]
-  );
+    setLocalAnswers((prev) => ({ ...prev, [questionIndex]: optionIndex }));
+    setSavingIndex(questionIndex);
+    setError("");
 
-  useEffect(() => {
-    if (room?.status !== "active" || !player || localAnswer) return;
-    const onKeyDown = (e) => {
-      if (["1", "2", "3", "4"].includes(e.key)) {
-        handleSelectOption(Number(e.key) - 1);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [room?.status, player, localAnswer, handleSelectOption]);
+    try {
+      await api.post(`/rooms/${code}/answer`, {
+        player_token: player.player_token,
+        question_index: questionIndex,
+        selected_index: optionIndex,
+      });
+    } catch (err) {
+      setError(err.message || "Could not save answer");
+    } finally {
+      setSavingIndex(null);
+    }
+  };
 
   if (loading) {
     return (
       <div className="flex min-h-screen flex-col bg-bg text-text">
         <AppHeader left={<Skeleton className="h-4 w-36" />} />
-        <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-8">
+        <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
           <Skeleton className="h-64 w-full" />
         </main>
       </div>
     );
   }
 
+  const questions = room?.questions || [];
+  const currentQuestion = questions[currentIndex];
+  const answeredTotal = Object.keys(localAnswers).length;
+
   return (
     <div className="flex min-h-screen flex-col bg-bg text-text">
       <AppHeader
         left={
           <div className="flex items-center gap-2.5">
-            <img
-              src="/logo.jpg"
-              alt="AI Flashcards"
-              className="h-6 w-6 rounded-[4px] object-cover"
-            />
+            <Link to="/" className="shrink-0">
+              <img
+                src="/logo.jpg"
+                alt="AI Flashcards"
+                className="h-6 w-6 rounded-[4px] object-cover"
+              />
+            </Link>
             <span className="truncate text-[13px] font-semibold text-text">
               {room?.title || `Room ${code}`}
             </span>
@@ -165,7 +168,13 @@ export default function RoomPlay() {
         right={
           room && (
             <div className="flex items-center gap-2">
-              {player && room.my_score !== null && (
+              {room.status === "active" && (
+                <Badge tone={displaySeconds <= 30 ? "danger" : "accent"}>
+                  <Clock className="h-3 w-3" strokeWidth={1.5} />
+                  {formatMMSS(displaySeconds)}
+                </Badge>
+              )}
+              {room.status === "finished" && room.my_score !== null && (
                 <Badge tone="accent">{room.my_score.toLocaleString()} pts</Badge>
               )}
               <Badge tone="neutral">{room.code}</Badge>
@@ -174,22 +183,7 @@ export default function RoomPlay() {
         }
       />
 
-      {room?.status === "active" && (
-        <div className="h-0.5 w-full bg-border">
-          <div
-            className="h-0.5 bg-accent transition-all duration-300"
-            style={{
-              width: `${
-                room.total_questions > 0
-                  ? ((room.current_question_index + 1) / room.total_questions) * 100
-                  : 0
-              }%`,
-            }}
-          />
-        </div>
-      )}
-
-      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-8">
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
         {error && (
           <div className="mb-4 rounded-[var(--radius)] border border-danger/30 bg-danger-subtle px-3 py-2 text-[12px] text-danger">
             {error}
@@ -200,7 +194,8 @@ export default function RoomPlay() {
           <Card className="mx-auto max-w-sm p-6">
             <h1 className="text-[18px] font-semibold text-text">{room.title}</h1>
             <p className="mt-1 text-[13px] text-text-muted">
-              Enter your name to join room <span className="font-mono">{room.code}</span>.
+              Confirm your display name to join room{" "}
+              <span className="font-mono">{room.code}</span>.
             </p>
             <form onSubmit={handleJoin} className="mt-5 space-y-4">
               <div>
@@ -230,7 +225,8 @@ export default function RoomPlay() {
                 </h1>
                 <p className="mt-1 text-[13px] text-text-muted">
                   Joined as <span className="font-medium text-text">{player.name}</span> ·{" "}
-                  {room.total_questions} questions · {room.time_limit_seconds}s per question
+                  {room.total_questions} questions ·{" "}
+                  {Math.round(room.time_limit_seconds / 60)} min total
                 </p>
               </div>
               <Badge tone="neutral">
@@ -252,107 +248,172 @@ export default function RoomPlay() {
               </div>
             )}
           </Card>
-        ) : room.status === "active" && room.current_question ? (
+        ) : room.status === "active" && currentQuestion ? (
           <div className="space-y-4">
-            <div className="flex items-center justify-between font-mono text-[12px] tabular-nums">
-              <span className="text-text-muted">
-                Question {room.current_question_index + 1} / {room.total_questions}
+            {/* Question Navigator */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-1.5">
+                {questions.map((q, idx) => {
+                  const isCurrent = idx === currentIndex;
+                  const isAnswered = localAnswers[idx] !== undefined;
+                  return (
+                    <button
+                      key={q.index}
+                      type="button"
+                      onClick={() => setCurrentIndex(idx)}
+                      className={`h-8 w-8 cursor-pointer rounded-[var(--radius)] border font-mono text-[12px] font-medium tabular-nums transition-colors duration-150 ${
+                        isCurrent
+                          ? "border-accent bg-accent text-accent-fg"
+                          : isAnswered
+                          ? "border-accent/50 bg-accent-subtle text-accent"
+                          : "border-border bg-surface text-text-muted hover:border-border-strong hover:text-text"
+                      }`}
+                    >
+                      {idx + 1}
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="font-mono text-[12px] text-text-muted tabular-nums">
+                {answeredTotal} / {questions.length} answered
               </span>
-              <Badge tone={displaySeconds <= 5 ? "danger" : "accent"}>
-                <Clock className="h-3 w-3" strokeWidth={1.5} />
-                {displaySeconds}s
-              </Badge>
             </div>
 
             <Card className="p-5 sm:p-6">
+              <div className="mb-3 flex items-center justify-between font-mono text-[12px] text-text-subtle tabular-nums">
+                <span>
+                  Question {currentIndex + 1} of {questions.length}
+                </span>
+                <span>
+                  {savingIndex === currentIndex
+                    ? "Saving..."
+                    : localAnswers[currentIndex] !== undefined
+                    ? "Saved · click another option to change"
+                    : "Select an answer"}
+                </span>
+              </div>
+
               <h2 className="text-[16px] font-medium leading-6 text-text">
-                {room.current_question.question}
+                {currentQuestion.question}
               </h2>
 
               <div className="mt-4 space-y-2">
-                {room.current_question.options.map((opt, idx) => {
-                  const answered = Boolean(localAnswer);
-                  const isCorrect = answered && idx === localAnswer.correct_index;
-                  const isSelected = answered && idx === localAnswer.selected_index;
-                  const timeUp = !answered && displaySeconds <= 0;
-
-                  let style =
-                    "border-border bg-bg text-text hover:border-border-strong hover:bg-surface-subtle";
-                  if (answered) {
-                    if (isCorrect) {
-                      style = "border-success/50 bg-success-subtle text-text";
-                    } else if (isSelected) {
-                      style = "border-danger/50 bg-danger-subtle text-text";
-                    } else {
-                      style = "border-border bg-bg text-text-muted opacity-60";
-                    }
-                  } else if (timeUp) {
-                    style = "border-border bg-bg text-text-muted opacity-50";
-                  }
-
+                {currentQuestion.options.map((opt, idx) => {
+                  const isSelected = localAnswers[currentIndex] === idx;
                   return (
                     <button
                       key={idx}
                       type="button"
-                      disabled={answered || submitting || timeUp}
-                      onClick={() => handleSelectOption(idx)}
-                      className={`flex w-full cursor-pointer items-start gap-3 rounded-[var(--radius)] border px-3.5 py-2.5 text-left text-[13px] transition-colors duration-150 disabled:cursor-default ${style}`}
+                      disabled={displaySeconds <= 0}
+                      onClick={() => handleSelectOption(currentIndex, idx)}
+                      className={`flex w-full cursor-pointer items-start gap-3 rounded-[var(--radius)] border px-3.5 py-2.5 text-left text-[13px] transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
+                        isSelected
+                          ? "border-accent bg-accent-subtle text-text"
+                          : "border-border bg-bg text-text hover:border-border-strong hover:bg-surface-subtle"
+                      }`}
                     >
-                      <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border border-border bg-surface font-mono text-[11px] font-medium text-text-muted">
+                      <span
+                        className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border font-mono text-[11px] font-medium ${
+                          isSelected
+                            ? "border-accent bg-accent text-accent-fg"
+                            : "border-border bg-surface text-text-muted"
+                        }`}
+                      >
                         {OPTION_LABELS[idx]}
                       </span>
                       <span className="flex-1 leading-5">{opt}</span>
-                      {answered && isCorrect && (
-                        <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" strokeWidth={1.5} />
-                      )}
-                      {answered && isSelected && !isCorrect && (
-                        <X className="mt-0.5 h-4 w-4 shrink-0 text-danger" strokeWidth={1.5} />
-                      )}
                     </button>
                   );
                 })}
               </div>
 
-              {localAnswer ? (
-                <div className="mt-4 space-y-2">
-                  <div className="flex items-center justify-between text-[12px]">
-                    <Badge tone={localAnswer.is_correct ? "success" : "danger"}>
-                      {localAnswer.is_correct
-                        ? `Correct · +${localAnswer.points_awarded} pts`
-                        : "Incorrect · 0 pts"}
-                    </Badge>
-                    <span className="font-mono text-[11px] text-text-subtle">
-                      Waiting for host to advance...
-                    </span>
-                  </div>
-                  <div className="rounded-[var(--radius)] border border-border bg-surface-subtle p-3 text-[12px] leading-5 text-text-muted">
-                    {localAnswer.explanation}
-                  </div>
-                </div>
-              ) : displaySeconds <= 0 ? (
-                <p className="mt-4 font-mono text-[12px] text-warning">
-                  Time&apos;s up — waiting for host to advance...
-                </p>
-              ) : null}
+              <div className="mt-5 flex items-center justify-between gap-3">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={currentIndex === 0}
+                  onClick={() => setCurrentIndex((prev) => Math.max(0, prev - 1))}
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  Previous
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={currentIndex >= questions.length - 1}
+                  onClick={() =>
+                    setCurrentIndex((prev) => Math.min(questions.length - 1, prev + 1))
+                  }
+                >
+                  Next
+                  <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                </Button>
+              </div>
             </Card>
           </div>
         ) : (
-          <div className="space-y-5">
-            <Card className="flex items-center justify-between gap-4 p-5">
+          <div className="space-y-6">
+            <Card className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center">
               <div>
                 <h1 className="text-[16px] font-semibold text-text">Quiz finished</h1>
                 <p className="mt-0.5 text-[13px] text-text-muted">
-                  Final standings for {room.title}
+                  Final standings and answer review for {room.title}
                 </p>
               </div>
               {room.my_score !== null && (
                 <Badge tone="accent">{room.my_score.toLocaleString()} pts</Badge>
               )}
             </Card>
-            <Leaderboard
-              entries={room.leaderboard}
-              highlightParticipantId={player.participant_id}
-            />
+
+            <section>
+              <h2 className="mb-3 text-[14px] font-semibold text-text">Leaderboard</h2>
+              <Leaderboard
+                entries={room.leaderboard}
+                highlightParticipantId={player.participant_id}
+              />
+            </section>
+
+            {room.review?.length > 0 && (
+              <section className="space-y-3">
+                <h2 className="text-[14px] font-semibold text-text">Answer review</h2>
+                {room.review.map((item) => (
+                  <Card key={item.index} className="p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="text-[13px] font-medium text-text">
+                        <span className="mr-2 font-mono text-text-subtle tabular-nums">
+                          {item.index + 1}.
+                        </span>
+                        {item.question}
+                      </p>
+                      <Badge tone={item.is_correct ? "success" : "danger"}>
+                        {item.is_correct ? (
+                          <>
+                            <Check className="h-3 w-3" strokeWidth={1.5} />
+                            Correct
+                          </>
+                        ) : (
+                          <>
+                            <X className="h-3 w-3" strokeWidth={1.5} />
+                            {item.selected_index === null ? "Unanswered" : "Incorrect"}
+                          </>
+                        )}
+                      </Badge>
+                    </div>
+                    <div className="mt-2 space-y-1 text-[12px]">
+                      {!item.is_correct && item.selected_index !== null && (
+                        <p className="text-danger">
+                          Your answer: {item.options[item.selected_index]}
+                        </p>
+                      )}
+                      <p className="text-success">
+                        Correct answer: {item.options[item.correct_index]}
+                      </p>
+                      <p className="pt-1 text-text-muted">{item.explanation}</p>
+                    </div>
+                  </Card>
+                ))}
+              </section>
+            )}
           </div>
         )}
       </main>

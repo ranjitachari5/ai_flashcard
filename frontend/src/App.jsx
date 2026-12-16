@@ -67,8 +67,22 @@ export default function App() {
           </ProtectedRoute>
         }
       />
-      <Route path="/room/:code" element={<RoomPlay />} />
-      <Route path="/join" element={<JoinRoom />} />
+      <Route
+        path="/room/:code"
+        element={
+          <ProtectedRoute>
+            <RoomPlay />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/join"
+        element={
+          <ProtectedRoute>
+            <JoinRoom />
+          </ProtectedRoute>
+        }
+      />
     </Routes>
   );
 }

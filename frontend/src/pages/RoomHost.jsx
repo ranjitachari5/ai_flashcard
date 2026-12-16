@@ -5,7 +5,6 @@ import {
   Copy,
   Check,
   Play,
-  ChevronRight,
   Flag,
   Clock,
   Users,
@@ -18,7 +17,12 @@ import { Card } from "../components/ui/Card";
 import { Badge } from "../components/ui/Badge";
 import { Skeleton } from "../components/ui/Skeleton";
 
-const OPTION_LABELS = ["A", "B", "C", "D"];
+function formatMMSS(totalSeconds) {
+  const s = Math.max(0, totalSeconds);
+  const mins = Math.floor(s / 60);
+  const secs = s % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
 
 export default function RoomHost() {
   const { code } = useParams();
@@ -104,7 +108,15 @@ export default function RoomHost() {
         }
         right={
           room && (
-            <Badge tone={room.status === "active" ? "accent" : room.status === "finished" ? "success" : "neutral"}>
+            <Badge
+              tone={
+                room.status === "active"
+                  ? "accent"
+                  : room.status === "finished"
+                  ? "success"
+                  : "neutral"
+              }
+            >
               {room.status}
             </Badge>
           )
@@ -120,7 +132,6 @@ export default function RoomHost() {
 
         {room && (
           <>
-            {/* Share & Host Control Bar */}
             <Card className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
               <div className="min-w-0 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
@@ -131,8 +142,15 @@ export default function RoomHost() {
                   </span>
                   <span className="inline-flex items-center gap-1 font-mono text-[12px] text-text-muted tabular-nums">
                     <Clock className="h-3.5 w-3.5" strokeWidth={1.5} />
-                    {room.time_limit_seconds}s / question
+                    {room.status === "active"
+                      ? `${formatMMSS(room.remaining_seconds)} left`
+                      : `${Math.round(room.time_limit_seconds / 60)} min total`}
                   </span>
+                  {room.status === "active" && (
+                    <span className="font-mono text-[12px] text-text-subtle tabular-nums">
+                      · {room.total_answers_submitted} answers saved
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <code className="truncate rounded-[4px] border border-border bg-bg px-2 py-1 font-mono text-[12px] text-text-muted">
@@ -156,87 +174,30 @@ export default function RoomHost() {
 
               <div className="flex shrink-0 items-center gap-2">
                 {room.status === "waiting" && (
-                  <Button
-                    loading={actionLoading}
-                    onClick={() => handleAction("start")}
-                  >
+                  <Button loading={actionLoading} onClick={() => handleAction("start")}>
                     <Play className="h-3.5 w-3.5" strokeWidth={1.5} />
                     Start quiz
                   </Button>
                 )}
                 {room.status === "active" && (
-                  <>
-                    <Button
-                      variant="secondary"
-                      loading={actionLoading}
-                      onClick={() => handleAction("finish")}
-                    >
-                      <Flag className="h-3.5 w-3.5" strokeWidth={1.5} />
-                      Finish
-                    </Button>
-                    <Button
-                      loading={actionLoading}
-                      onClick={() => handleAction("next")}
-                    >
-                      {room.current_question_index + 1 >= room.total_questions
-                        ? "Finish quiz"
-                        : "Next question"}
-                      <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.5} />
-                    </Button>
-                  </>
+                  <Button
+                    variant="danger"
+                    loading={actionLoading}
+                    onClick={() => handleAction("finish")}
+                  >
+                    <Flag className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    Finish & score
+                  </Button>
                 )}
               </div>
             </Card>
 
-            {/* Active Question Monitor */}
-            {room.status === "active" && room.current_question && (
-              <Card className="p-5">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 font-mono text-[12px] tabular-nums">
-                  <span className="text-text-muted">
-                    Question {room.current_question_index + 1} / {room.total_questions}
-                  </span>
-                  <div className="flex items-center gap-3">
-                    <span className="text-text-muted">
-                      {room.answered_count} / {room.participant_count} answered
-                    </span>
-                    <Badge tone={room.remaining_seconds <= 5 ? "danger" : "accent"}>
-                      {room.remaining_seconds}s left
-                    </Badge>
-                  </div>
-                </div>
-
-                <h2 className="text-[15px] font-medium text-text">
-                  {room.current_question.question}
-                </h2>
-
-                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {room.current_question.options.map((opt, idx) => {
-                    const isAnswer = idx === room.correct_index;
-                    return (
-                      <div
-                        key={idx}
-                        className={`flex items-center gap-2.5 rounded-[var(--radius)] border px-3 py-2 text-[12px] ${
-                          isAnswer
-                            ? "border-success/50 bg-success-subtle text-text"
-                            : "border-border bg-bg text-text-muted"
-                        }`}
-                      >
-                        <span className="font-mono text-[11px] font-semibold">
-                          {OPTION_LABELS[idx]}
-                        </span>
-                        <span className="flex-1">{opt}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </Card>
-            )}
-
-            {/* Live Leaderboard */}
             <section>
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="text-[14px] font-semibold text-text">
-                  {room.status === "finished" ? "Final Leaderboard" : "Live Leaderboard"}
+                  {room.status === "finished"
+                    ? "Final Leaderboard"
+                    : "Participants (scores revealed when finished)"}
                 </h2>
                 <span className="font-mono text-[11px] text-text-subtle">
                   Auto-updates every 1.5s
