@@ -122,6 +122,10 @@ export default function Rooms() {
       setError("Upload a PDF or paste at least 10 characters of source text.");
       return;
     }
+    if (sourceText.length > MAX_SOURCE_CHARS) {
+      setError(`Room source text must be ${MAX_SOURCE_CHARS.toLocaleString()} characters or fewer.`);
+      return;
+    }
 
     setCreating(true);
     setError("");
@@ -295,8 +299,11 @@ export default function Rooms() {
                     id="room-source"
                     required
                     rows={4}
+                    maxLength={MAX_SOURCE_CHARS}
                     value={sourceText}
-                    onChange={(e) => setSourceText(e.target.value)}
+                    onChange={(e) =>
+                      setSourceText(e.target.value.slice(0, MAX_SOURCE_CHARS))
+                    }
                     disabled={creating || extractingPdf}
                     placeholder="Paste notes or upload a PDF above..."
                     className="mt-1.5"

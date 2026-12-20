@@ -92,7 +92,7 @@ class QuizResponse(BaseModel):
 # Quiz Room Schemas
 class CreateRoomRequest(BaseModel):
     title: str = Field(..., min_length=1, max_length=255)
-    text: str = Field(..., min_length=10)
+    text: str = Field(..., min_length=10, max_length=24000)
     count: int = Field(5, ge=1, le=20)
     difficulty: Literal["easy", "medium", "hard"] = "medium"
     time_limit_seconds: int = Field(600, ge=60, le=7200)
