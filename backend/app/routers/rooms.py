@@ -51,6 +51,59 @@ def _sync_room_timer(db: Session, room: models.QuizRoom) -> None:
         db.refresh(room)
 
 
+def _sync_room_results(db: Session, room: models.QuizRoom) -> None:
+    """Recalculate stored results from submitted selections and room answers."""
+    if room.status != "finished":
+        return
+
+    questions = json.loads(room.questions_json)
+    answers = (
+        db.query(models.QuizAnswer)
+        .filter(models.QuizAnswer.room_id == room.id)
+        .all()
+    )
+    answers_by_participant: dict[int, list[models.QuizAnswer]] = {}
+    changed = False
+
+    for answer in answers:
+        if answer.question_index < 0 or answer.question_index >= len(questions):
+            continue
+        correct_index = questions[answer.question_index]["correct_index"]
+        is_correct = answer.selected_index == correct_index
+        points_awarded = POINTS_PER_CORRECT if is_correct else 0
+        if answer.is_correct != is_correct or answer.points_awarded != points_awarded:
+            answer.is_correct = is_correct
+            answer.points_awarded = points_awarded
+            changed = True
+        answers_by_participant.setdefault(answer.participant_id, []).append(answer)
+
+    participants = (
+        db.query(models.QuizParticipant)
+        .filter(models.QuizParticipant.room_id == room.id)
+        .all()
+    )
+    for participant in participants:
+        participant_answers = answers_by_participant.get(participant.id, [])
+        correct_count = sum(1 for answer in participant_answers if answer.is_correct)
+        score = correct_count * POINTS_PER_CORRECT
+        total_time_ms = max(
+            (answer.response_time_ms for answer in participant_answers),
+            default=0,
+        )
+        if (
+            participant.correct_count != correct_count
+            or participant.score != score
+            or participant.total_time_ms != total_time_ms
+        ):
+            participant.correct_count = correct_count
+            participant.score = score
+            participant.total_time_ms = total_time_ms
+            changed = True
+
+    if changed:
+        db.commit()
+
+
 def _build_leaderboard(db: Session, room: models.QuizRoom, mask_scores: bool) -> list[schemas.LeaderboardEntry]:
     participants = (
         db.query(models.QuizParticipant)
@@ -184,6 +237,7 @@ def get_host_room_state(
 ):
     room = _get_host_room(db, code, current_user)
     _sync_room_timer(db, room)
+    _sync_room_results(db, room)
     questions = json.loads(room.questions_json)
     leaderboard = _build_leaderboard(db, room, mask_scores=(room.status != "finished"))
     total_answers = (
@@ -281,6 +335,7 @@ def get_room_state(
     _ = current_user
     room = _get_room_by_code(db, code)
     _sync_room_timer(db, room)
+    _sync_room_results(db, room)
     questions = json.loads(room.questions_json)
     leaderboard = _build_leaderboard(db, room, mask_scores=(room.status != "finished"))
 

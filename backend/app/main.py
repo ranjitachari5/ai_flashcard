@@ -20,6 +20,7 @@ origins = [origin.strip() for origin in frontend_origins.split(",") if origin.st
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
+    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1):517[3-9]",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
