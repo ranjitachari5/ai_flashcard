@@ -89,3 +89,54 @@ def generate_quiz(
         count=request_data.count,
         difficulty=request_data.difficulty,
     )
+
+
+def generate_question_variants(questions: list[dict], difficulty: str, variants_per_question: int = 2) -> list[list[dict]]:
+    """
+    Generate equivalent alternate versions for each base question using Groq.
+    Falls back gracefully to [base_question] if AI generation fails.
+    """
+    if not questions:
+        return []
+
+    try:
+        client, model_name = _get_groq_client()
+    except HTTPException:
+        return [[q] for q in questions]
+
+    pool: list[list[dict]] = []
+    for base_q in questions:
+        q_variants = [base_q]
+        try:
+            system_prompt = (
+                "You are an expert educational assessment author.\n"
+                f"Create {variants_per_question} equivalent {difficulty}-difficulty multiple-choice variants "
+                "of the given question. Each variant must test the exact same concept and learning objective, "
+                "with comparable difficulty, using different scenarios, numbers, or wording.\n"
+                "Each variant must have exactly 4 distinct options, a 0-based correct_index (0-3), and a brief explanation.\n"
+                'Respond with valid JSON matching: {"questions": [{"question": "...", "options": ["...", "...", "...", "..."], "correct_index": 0, "explanation": "..."}]}'
+            )
+            user_prompt = (
+                f"Base question: {base_q['question']}\n"
+                f"Options: {json.dumps(base_q['options'])}\n"
+                f"Correct index: {base_q['correct_index']}"
+            )
+            response = client.chat.completions.create(
+                model=model_name,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                response_format={"type": "json_object"},
+                temperature=0.4,
+            )
+            data = json.loads(response.choices[0].message.content)
+            validated = schemas.QuizResponse(**data)
+            for v in validated.questions:
+                q_variants.append(v.model_dump())
+        except Exception:
+            # Fallback safely to the base question if variant generation fails
+            pass
+        pool.append(q_variants)
+
+    return pool

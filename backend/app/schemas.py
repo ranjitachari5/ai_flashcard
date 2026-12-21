@@ -90,12 +90,28 @@ class QuizResponse(BaseModel):
 
 
 # Quiz Room Schemas
+class RoomSettingsSchema(BaseModel):
+    fullscreen_required: bool = False
+    tab_monitoring_enabled: bool = True
+    focus_monitoring_enabled: bool = True
+    copy_restrictions_enabled: bool = True
+    warning_threshold: int = Field(3, ge=1, le=20)
+    notify_host_on_warning: bool = True
+    answer_reveal_mode: Literal["end_of_quiz", "after_confirm"] = "end_of_quiz"
+    randomize_questions: bool = True
+    randomize_options: bool = True
+    enable_question_variants: bool = False
+
+    model_config = {"from_attributes": True}
+
+
 class CreateRoomRequest(BaseModel):
     title: str = Field(..., min_length=1, max_length=255)
     text: str = Field(..., min_length=10, max_length=24000)
     count: int = Field(5, ge=1, le=20)
     difficulty: Literal["easy", "medium", "hard"] = "medium"
     time_limit_seconds: int = Field(600, ge=60, le=7200)
+    settings: RoomSettingsSchema = Field(default_factory=RoomSettingsSchema)
 
 
 class RoomSummary(BaseModel):
@@ -105,6 +121,8 @@ class RoomSummary(BaseModel):
     difficulty: str
     time_limit_seconds: int
     status: str
+    is_locked: bool = False
+    is_paused: bool = False
     current_question_index: int
     total_questions: int
     participant_count: int
@@ -118,6 +136,57 @@ class LeaderboardEntry(BaseModel):
     score: int
     correct_count: int
     total_time_ms: int
+
+
+class ParticipantStatusEntry(BaseModel):
+    participant_id: int
+    name: str
+    is_connected: bool
+    locked_count: int
+
+
+class ParticipantMonitorEntry(BaseModel):
+    participant_id: int
+    name: str
+    is_connected: bool
+    is_removed: bool
+    score: int
+    correct_count: int
+    locked_count: int
+    total_questions: int
+    fullscreen_exit_count: int
+    tab_switch_count: int
+    focus_loss_count: int
+    outside_time_ms: int
+    disconnection_count: int
+    reconnection_count: int
+    warning_count: int
+    status_label: str
+
+
+class ActivityEventRequest(BaseModel):
+    player_token: str = Field(..., min_length=1)
+    event_type: Literal[
+        "fullscreen_enter",
+        "fullscreen_exit",
+        "tab_hidden",
+        "tab_visible",
+        "focus_lost",
+        "focus_restored",
+        "copy_attempt",
+    ]
+    event_duration_ms: int | None = Field(default=None, ge=0)
+    metadata: dict | None = None
+
+
+class ActivityEventOut(BaseModel):
+    id: int
+    event_type: str
+    event_timestamp: datetime
+    event_duration_ms: int | None = None
+    metadata_json: str | None = None
+
+    model_config = {"from_attributes": True}
 
 
 class JoinRoomRequest(BaseModel):
@@ -140,6 +209,25 @@ class SubmitAnswerRequest(BaseModel):
 class SaveAnswerResponse(BaseModel):
     question_index: int
     selected_index: int
+    is_locked: bool = False
+
+
+class ConfirmAnswerResponse(BaseModel):
+    question_index: int
+    selected_index: int
+    is_locked: bool
+    confirmed_at: datetime
+    is_correct: bool | None = None
+    correct_index: int | None = None
+    explanation: str | None = None
+
+
+class LockedAnswerInfo(BaseModel):
+    selected_index: int
+    confirmed_at: datetime | None = None
+    is_correct: bool | None = None
+    correct_index: int | None = None
+    explanation: str | None = None
 
 
 class RoomPublicQuestion(BaseModel):
@@ -163,15 +251,34 @@ class RoomStateResponse(BaseModel):
     title: str
     difficulty: str
     status: str
+    is_locked: bool
+    is_paused: bool
+    is_removed: bool = False
     time_limit_seconds: int
     total_questions: int
     remaining_seconds: int
     participant_count: int
+    settings: RoomSettingsSchema
+    warning_count: int = 0
+    fullscreen_exit_count: int = 0
+    tab_switch_count: int = 0
+    focus_loss_count: int = 0
     questions: list[RoomPublicQuestion] = []
     my_answers: dict[int, int] = {}
+    locked_answers: dict[int, LockedAnswerInfo] = {}
     my_score: int | None = None
     review: list[RoomAnswerReview] = []
+    participant_statuses: list[ParticipantStatusEntry] = []
     leaderboard: list[LeaderboardEntry]
+
+
+class HostAlertOut(BaseModel):
+    id: int
+    participant_id: int
+    participant_name: str
+    event_type: str
+    event_timestamp: datetime
+    warning_count: int
 
 
 class RoomHostResponse(BaseModel):
@@ -179,9 +286,15 @@ class RoomHostResponse(BaseModel):
     title: str
     difficulty: str
     status: str
+    is_locked: bool
+    is_paused: bool
     time_limit_seconds: int
     total_questions: int
     remaining_seconds: int
     participant_count: int
     total_answers_submitted: int
+    total_answers_locked: int
+    settings: RoomSettingsSchema
+    participants: list[ParticipantMonitorEntry] = []
+    recent_alerts: list[HostAlertOut] = []
     leaderboard: list[LeaderboardEntry]

@@ -11,6 +11,7 @@ import {
   FileText,
   X,
   Plus,
+  Shield,
 } from "lucide-react";
 import { api } from "../api/client";
 import { extractTextFromPdf } from "../utils/pdf";
@@ -64,6 +65,19 @@ export default function Rooms() {
   const [extractingPdf, setExtractingPdf] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [showSecurity, setShowSecurity] = useState(false);
+  const [settings, setSettings] = useState({
+    fullscreen_required: false,
+    tab_monitoring_enabled: true,
+    focus_monitoring_enabled: true,
+    copy_restrictions_enabled: true,
+    warning_threshold: 3,
+    notify_host_on_warning: true,
+    answer_reveal_mode: "end_of_quiz",
+    randomize_questions: true,
+    randomize_options: true,
+    enable_question_variants: false,
+  });
 
   useEffect(() => {
     async function fetchRooms() {
@@ -137,6 +151,7 @@ export default function Rooms() {
         count: parseInt(count, 10),
         difficulty,
         time_limit_seconds: parseInt(timeLimit, 10),
+        settings,
       });
       setRooms((prev) => [created, ...prev]);
       navigate(`/rooms/${created.code}/host`);
@@ -364,6 +379,83 @@ export default function Rooms() {
                       ))}
                     </Select>
                   </div>
+                </div>
+
+                <div className="border-t border-border pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowSecurity((prev) => !prev)}
+                    className="flex w-full cursor-pointer items-center justify-between text-[12px] font-medium text-text-muted hover:text-text"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Shield className="h-3.5 w-3.5 text-accent" strokeWidth={1.5} />
+                      Anti-cheat & fair-play settings
+                    </span>
+                    <span className="font-mono text-[11px]">{showSecurity ? "Hide" : "Configure"}</span>
+                  </button>
+
+                  {showSecurity && (
+                    <div className="mt-3 space-y-2.5 rounded-[var(--radius)] border border-border bg-bg p-3 text-[12px]">
+                      {[
+                        { key: "fullscreen_required", label: "Mandatory fullscreen mode" },
+                        { key: "tab_monitoring_enabled", label: "Tab-switch monitoring" },
+                        { key: "focus_monitoring_enabled", label: "Window-focus monitoring" },
+                        { key: "copy_restrictions_enabled", label: "Copy/paste restrictions" },
+                        { key: "randomize_questions", label: "Randomize question order" },
+                        { key: "randomize_options", label: "Randomize answer options" },
+                        { key: "enable_question_variants", label: "AI equivalent question variants per player" },
+                      ].map((item) => (
+                        <label key={item.key} className="flex cursor-pointer items-center justify-between gap-2">
+                          <span className="text-text-muted">{item.label}</span>
+                          <input
+                            type="checkbox"
+                            checked={settings[item.key]}
+                            onChange={(e) =>
+                              setSettings((prev) => ({ ...prev, [item.key]: e.target.checked }))
+                            }
+                            className="h-3.5 w-3.5 cursor-pointer accent-[var(--accent)]"
+                          />
+                        </label>
+                      ))}
+
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        <div>
+                          <FieldLabel htmlFor="room-reveal">Answer reveal</FieldLabel>
+                          <Select
+                            id="room-reveal"
+                            value={settings.answer_reveal_mode}
+                            onChange={(e) =>
+                              setSettings((prev) => ({ ...prev, answer_reveal_mode: e.target.value }))
+                            }
+                            className="mt-1"
+                          >
+                            <option value="end_of_quiz">At end of quiz</option>
+                            <option value="after_confirm">After answer lock</option>
+                          </Select>
+                        </div>
+                        <div>
+                          <FieldLabel htmlFor="room-warn-limit">Warning threshold</FieldLabel>
+                          <Select
+                            id="room-warn-limit"
+                            value={settings.warning_threshold}
+                            onChange={(e) =>
+                              setSettings((prev) => ({
+                                ...prev,
+                                warning_threshold: parseInt(e.target.value, 10),
+                              }))
+                            }
+                            className="mt-1"
+                          >
+                            {[1, 2, 3, 5, 10].map((n) => (
+                              <option key={n} value={n}>
+                                {n} warnings
+                              </option>
+                            ))}
+                          </Select>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <Button
