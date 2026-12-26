@@ -2,7 +2,7 @@
 
 An AI-powered learning and assessment platform that transforms study materials into interactive quizzes and flashcards. The platform also features multiplayer quiz rooms with real-time participation, leaderboards, host controls, and configurable anti-cheat mechanisms.
 
-**Live Demo:** https://ai-flashcard-frontend.vercel.app/signup  
+**Live:** https://ai-flashcard-frontend.vercel.app/signup  
 **GitHub Repository:** https://github.com/ranjitachari5/ai_flashcard
 
 ---
